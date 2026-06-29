@@ -1,0 +1,2123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>课堂抢答系统</title>
+    <script src="/static/socket.io.min.js"></script>
+    <style>
+        :root {
+            --ink: #17211d;
+            --muted: #65706b;
+            --soft: #eef3f0;
+            --line: rgba(23, 33, 29, 0.12);
+            --panel: rgba(255, 255, 255, 0.82);
+            --panel-strong: #ffffff;
+            --green: #16a36b;
+            --green-dark: #0f704c;
+            --red: #e23d3d;
+            --red-dark: #a82424;
+            --amber: #e6a21a;
+            --blue: #2563eb;
+            --violet: #6d42d9;
+            --shadow: 0 22px 70px rgba(18, 34, 28, 0.18);
+            --shadow-soft: 0 14px 34px rgba(18, 34, 28, 0.10);
+            --radius: 18px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            min-height: 100%;
+            background: #dfe9e3;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: Georgia, "Noto Serif CJK SC", "Source Han Serif SC", "STSong", "SimSun", "Times New Roman", serif;
+            color: var(--ink);
+            background:
+                radial-gradient(circle at 16% 12%, rgba(22, 163, 107, 0.22), transparent 34%),
+                radial-gradient(circle at 88% 18%, rgba(230, 162, 26, 0.20), transparent 30%),
+                linear-gradient(135deg, #eef5ef 0%, #dbe8e1 42%, #f7f0dd 100%);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 24px;
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(rgba(23, 33, 29, 0.035) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(23, 33, 29, 0.035) 1px, transparent 1px);
+            background-size: 36px 36px;
+            mask-image: linear-gradient(to bottom, rgba(0,0,0,0.75), rgba(0,0,0,0.18));
+        }
+
+        button,
+        input {
+            font: inherit;
+        }
+
+        button {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #login-page,
+        #main-page {
+            position: relative;
+            z-index: 1;
+        }
+
+        #login-page {
+            width: min(100%, 430px);
+            padding: 40px;
+            border: 1px solid rgba(255, 255, 255, 0.72);
+            border-radius: 26px;
+            background: rgba(255, 255, 255, 0.78);
+            box-shadow: var(--shadow);
+            backdrop-filter: blur(18px);
+        }
+
+        .login-mark {
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 18px;
+            border-radius: 18px;
+            display: grid;
+            place-items: center;
+            color: #fff;
+            font-size: 30px;
+            font-weight: 900;
+            background: linear-gradient(135deg, var(--green), #1b7fba);
+            box-shadow: 0 16px 30px rgba(22, 163, 107, 0.35);
+        }
+
+        #login-page h1 {
+            margin: 0;
+            text-align: center;
+            font-size: 30px;
+            line-height: 1.2;
+            letter-spacing: 0;
+        }
+
+        #login-page .subtitle {
+            margin: 10px 0 28px;
+            text-align: center;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .input-shell {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.78);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.9);
+        }
+
+        .input-shell span {
+            color: var(--muted);
+            font-size: 13px;
+            white-space: nowrap;
+        }
+
+        #student-id-input,
+        #password-input {
+            width: 100%;
+            border: 0;
+            outline: none;
+            background: transparent;
+            color: var(--ink);
+            font-size: 20px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            text-align: right;
+            min-width: 0;
+        }
+
+        #student-id-input::placeholder,
+        #password-input::placeholder {
+            color: #9aa49f;
+            font-weight: 600;
+        }
+
+        #login-page button,
+        .btn {
+            border: 0;
+            border-radius: 14px;
+            cursor: pointer;
+            font-weight: 800;
+            transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease, opacity 0.18s ease;
+        }
+
+        #login-page button {
+            width: 100%;
+            margin-top: 18px;
+            padding: 15px 18px;
+            color: #fff;
+            background: linear-gradient(135deg, var(--ink), #2f5145);
+            box-shadow: 0 16px 28px rgba(23, 33, 29, 0.22);
+            font-size: 17px;
+        }
+
+        #login-page button:hover,
+        .btn:hover {
+            transform: translateY(-1px);
+            filter: brightness(1.04);
+        }
+
+        #login-error {
+            min-height: 22px;
+            margin-top: 12px;
+            color: var(--red-dark);
+            text-align: center;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        #main-page {
+            display: none;
+            width: min(100%, 1020px);
+        }
+
+        .shell {
+            display: grid;
+            gap: 18px;
+        }
+
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+            padding: 18px 20px;
+            border: 1px solid rgba(255, 255, 255, 0.74);
+            border-radius: var(--radius);
+            background: var(--panel);
+            box-shadow: var(--shadow-soft);
+            backdrop-filter: blur(16px);
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+
+        .brand-icon {
+            width: 46px;
+            height: 46px;
+            border-radius: 14px;
+            display: grid;
+            place-items: center;
+            color: #fff;
+            font-weight: 900;
+            font-size: 22px;
+            background: linear-gradient(135deg, var(--green), #1775a4);
+            flex: 0 0 auto;
+        }
+
+        .user-info {
+            min-width: 0;
+        }
+
+        .user-info .label {
+            color: var(--muted);
+            font-size: 12px;
+            margin-bottom: 3px;
+        }
+
+        .user-line {
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+            min-width: 0;
+            flex-wrap: wrap;
+        }
+
+        #user-name {
+            color: var(--ink);
+            font-size: 20px;
+            font-weight: 900;
+        }
+
+        #user-id {
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .nickname-line {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 6px;
+        }
+
+        .nickname-line .nickname-label {
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        #nickname-input {
+            flex: 1;
+            min-width: 80px;
+            max-width: 140px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 4px 8px;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--ink);
+            background: rgba(255,255,255,0.6);
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        #nickname-input:focus {
+            border-color: var(--green);
+        }
+
+        .btn-nickname {
+            border: 0;
+            border-radius: 8px;
+            padding: 4px 10px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            color: #fff;
+            background: linear-gradient(135deg, var(--green), #12805a);
+            box-shadow: 0 6px 14px rgba(22, 163, 107, 0.25);
+            transition: transform 0.15s, filter 0.15s;
+            white-space: nowrap;
+        }
+
+        .btn-nickname:hover {
+            transform: translateY(-1px);
+            filter: brightness(1.06);
+        }
+
+        .display-nickname {
+            color: var(--green-dark);
+        }
+
+        .display-realname {
+            color: var(--muted);
+            font-size: 0.85em;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 32px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 900;
+            white-space: nowrap;
+        }
+
+        .badge-admin {
+            background: rgba(230, 162, 26, 0.16);
+            color: #8a5a00;
+            border: 1px solid rgba(230, 162, 26, 0.32);
+        }
+
+        .badge-student {
+            background: rgba(37, 99, 235, 0.10);
+            color: #1748b8;
+            border: 1px solid rgba(37, 99, 235, 0.20);
+        }
+
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--muted);
+            white-space: nowrap;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .dot-good { background: #16a36b; }
+        .dot-warn { background: #e6a21a; }
+        .dot-bad  { background: #e23d3d; }
+
+        .status-value {
+            color: var(--ink);
+            font-weight: 900;
+        }
+
+        .hero-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.12fr) minmax(280px, 0.88fr);
+            gap: 18px;
+            align-items: stretch;
+        }
+
+        .stage {
+            position: relative;
+            overflow: hidden;
+            min-height: 460px;
+            padding: 0;
+            border-radius: 18px;
+            color: #fff;
+            background: #e44a42;
+            box-shadow: var(--shadow);
+            cursor: default;
+            transition: background-color 0.16s ease, transform 0.08s ease;
+        }
+
+        .stage-active {
+            background: #44d66c;
+            cursor: pointer;
+        }
+
+        .stage-active-clicker {
+            background: #e8850c;
+            cursor: pointer;
+            animation: pulse-clicker 0.6s ease-in-out infinite alternate;
+        }
+
+        @keyframes pulse-clicker {
+            from { box-shadow: 0 0 30px rgba(232, 133, 12, 0.4); }
+            to   { box-shadow: 0 0 60px rgba(232, 133, 12, 0.7); }
+        }
+
+        .stage-buzzed {
+            background: #2f7df6;
+            cursor: default;
+        }
+
+        .stage-judging {
+            background: #2f7df6;
+        }
+
+        .stage-idle {
+            background: #e44a42;
+        }
+
+        .stage-waiting {
+            background: #e44a42;
+        }
+
+        .stage-active:active,
+        .stage-active-clicker:active {
+            transform: scale(0.998);
+        }
+
+        .stage-content {
+            min-height: 460px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 36px;
+            text-align: center;
+        }
+
+        .status-banner {
+            display: none;
+        }
+
+        .status-active {
+            animation: none;
+        }
+
+        .buzz-area {
+            display: grid;
+            justify-items: center;
+            gap: 26px;
+            width: 100%;
+            max-width: 760px;
+            min-width: 0;
+        }
+
+        .buzz-btn {
+            width: 100%;
+            min-height: 96px;
+            border: 0;
+            border-radius: 0;
+            color: #fff;
+            background: transparent;
+            font-size: clamp(46px, 6vw, 82px);
+            font-weight: 400;
+            letter-spacing: 0;
+            cursor: inherit;
+            user-select: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+            outline: none;
+            text-align: center;
+            pointer-events: none;
+            line-height: 1.1;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            transition: transform 0.08s ease;
+        }
+
+        .buzz-btn:disabled {
+            opacity: 1;
+        }
+
+        .stage-active .buzz-btn {
+            cursor: pointer;
+            pointer-events: auto;
+        }
+
+        .stage-active .buzz-btn:active {
+            transform: scale(0.985);
+        }
+
+        .buzz-result {
+            width: 100%;
+            min-height: 34px;
+            color: rgba(255, 255, 255, 0.94);
+            font-size: clamp(18px, 2vw, 26px);
+            font-weight: 500;
+            text-align: center;
+            line-height: 1.35;
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+
+        .side-stack {
+            display: grid;
+            gap: 18px;
+            align-content: start;
+        }
+
+        .admin-panel,
+        .judge-panel,
+        .response-list,
+        .board {
+            border: 1px solid rgba(255, 255, 255, 0.74);
+            border-radius: var(--radius);
+            background: var(--panel);
+            box-shadow: var(--shadow-soft);
+            backdrop-filter: blur(16px);
+        }
+
+        .admin-panel,
+        .judge-panel,
+        .response-list {
+            display: none;
+            padding: 18px;
+        }
+
+        .panel-title,
+        .board h3,
+        .response-list h3,
+        .admin-panel h3 {
+            margin: 0 0 14px;
+            font-size: 15px;
+            line-height: 1.35;
+            font-weight: 900;
+            color: var(--ink);
+        }
+
+        .admin-btns,
+        .judge-btns {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .mode-selector {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 14px;
+            padding: 6px;
+            border-radius: 12px;
+            background: rgba(23, 33, 29, 0.06);
+        }
+
+        .mode-option {
+            flex: 1;
+            padding: 10px 8px;
+            border: 0;
+            border-radius: 9px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 800;
+            text-align: center;
+            color: var(--muted);
+            background: transparent;
+            transition: all 0.2s ease;
+        }
+
+        .mode-option.active {
+            color: #fff;
+            background: linear-gradient(135deg, var(--green), #12805a);
+            box-shadow: 0 6px 16px rgba(22, 163, 107, 0.28);
+        }
+
+        .clicker-counter {
+            margin-top: 8px;
+            font-size: clamp(24px, 3vw, 36px);
+            font-weight: 900;
+            color: #fff;
+            text-align: center;
+        }
+
+        .clicker-timer {
+            font-size: clamp(16px, 2vw, 22px);
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.85);
+            text-align: center;
+        }
+
+        .btn {
+            min-height: 42px;
+            padding: 10px 15px;
+            color: #fff;
+            font-size: 14px;
+            box-shadow: 0 12px 24px rgba(23, 33, 29, 0.14);
+        }
+
+        .btn-start {
+            background: linear-gradient(135deg, var(--green), #12805a);
+        }
+
+        .btn-clear,
+        .btn-wrong {
+            background: linear-gradient(135deg, var(--red), var(--red-dark));
+        }
+
+        .btn-cancel {
+            background: linear-gradient(135deg, var(--amber), #b76d08);
+        }
+
+        .btn-correct {
+            background: linear-gradient(135deg, var(--green), #12805a);
+        }
+
+        .btn-correct,
+        .btn-wrong {
+            flex: 1 1 130px;
+            font-size: 16px;
+        }
+
+        .judge-panel {
+            text-align: left;
+        }
+
+        .judge-kicker {
+            margin: 0;
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 800;
+        }
+
+        .responder-name {
+            margin: 6px 0;
+            color: var(--green-dark);
+            font-size: 28px;
+            line-height: 1.2;
+            font-weight: 900;
+        }
+
+        .responder-info {
+            margin-bottom: 16px;
+            color: var(--muted);
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .question-panel {
+            display: none;
+            padding: 18px;
+            border: 1px solid rgba(255, 255, 255, 0.74);
+            border-radius: var(--radius);
+            background: var(--panel);
+            box-shadow: var(--shadow-soft);
+            backdrop-filter: blur(16px);
+        }
+
+        .question-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 10px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 800;
+        }
+
+        .question-title {
+            margin: 0 0 10px;
+            color: var(--ink);
+            font-size: 18px;
+            line-height: 1.35;
+            font-weight: 900;
+        }
+
+        .question-prompt,
+        .question-current,
+        .question-hint,
+        .answer-status {
+            margin: 10px 0;
+            color: var(--ink);
+            font-size: 14px;
+            line-height: 1.55;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .question-current {
+            padding: 9px 11px;
+            border-radius: 10px;
+            background: rgba(37, 99, 235, 0.10);
+            color: #1748b8;
+            font-weight: 900;
+        }
+
+        .answer-eligibility {
+            display: none;
+            margin: 10px 0;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: rgba(22, 163, 107, 0.14);
+            color: var(--green-dark);
+            font-size: 15px;
+            font-weight: 900;
+        }
+
+        .question-hint {
+            display: none;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: rgba(230, 162, 26, 0.14);
+            color: #7a4c00;
+            font-weight: 800;
+        }
+
+        .choice-list {
+            display: grid;
+            gap: 8px;
+            margin: 12px 0;
+        }
+
+        .choice-btn {
+            width: 100%;
+            min-height: 42px;
+            padding: 9px 11px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.72);
+            color: var(--ink);
+            text-align: left;
+            font-size: 14px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .choice-btn:disabled {
+            cursor: default;
+            opacity: 0.72;
+        }
+
+        .blank-answer-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .blank-answer-row input {
+            flex: 1;
+            min-width: 0;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 9px 11px;
+            background: rgba(255, 255, 255, 0.76);
+            color: var(--ink);
+            font-size: 14px;
+            font-weight: 800;
+        }
+
+        .response-item,
+        .board-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-height: 42px;
+            padding: 8px 0;
+            border-top: 1px solid var(--line);
+            font-size: 14px;
+        }
+
+        .response-item:first-child,
+        .board-item:first-child {
+            border-top: 0;
+        }
+
+        .response-rank {
+            width: 30px;
+            height: 30px;
+            border-radius: 10px;
+            display: grid;
+            place-items: center;
+            color: #fff;
+            font-size: 13px;
+            font-weight: 900;
+            flex: 0 0 auto;
+        }
+
+        .rank-1 { background: linear-gradient(135deg, #f3bb2b, #c98208); }
+        .rank-2 { background: linear-gradient(135deg, #aab4b0, #65706b); }
+        .rank-3 { background: linear-gradient(135deg, #d8873c, #96511c); }
+        .rank-other { background: linear-gradient(135deg, #78918a, #50635d); }
+
+        .response-name,
+        .board-name {
+            flex: 1;
+            min-width: 0;
+            font-weight: 900;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .response-meta,
+        .board-meta {
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .response-time {
+            color: var(--ink);
+            font-size: 13px;
+            font-weight: 900;
+            white-space: nowrap;
+        }
+
+        .response-judged {
+            opacity: 0.46;
+        }
+
+        .judge-badge {
+            margin-left: auto;
+            padding: 4px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 900;
+            white-space: nowrap;
+        }
+
+        .judge-correct {
+            background: rgba(22, 163, 107, 0.14);
+            color: var(--green-dark);
+        }
+
+        .judge-wrong {
+            background: rgba(226, 61, 61, 0.12);
+            color: var(--red-dark);
+        }
+
+        .leaderboards {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+        }
+
+        .board {
+            padding: 18px;
+            min-height: 180px;
+        }
+
+        .board h3 {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .board-title {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .board-help {
+            position: relative;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            display: inline-grid;
+            place-items: center;
+            color: var(--muted);
+            background: rgba(23, 33, 29, 0.08);
+            font-size: 12px;
+            line-height: 1;
+            font-weight: 900;
+            cursor: help;
+            outline: none;
+        }
+
+        .board-help::after {
+            content: attr(data-tip);
+            position: absolute;
+            left: 50%;
+            bottom: calc(100% + 10px);
+            z-index: 20;
+            width: max-content;
+            max-width: min(280px, 70vw);
+            padding: 8px 10px;
+            border-radius: 8px;
+            color: #fff;
+            background: rgba(23, 33, 29, 0.92);
+            box-shadow: 0 10px 24px rgba(18, 34, 28, 0.18);
+            font-size: 12px;
+            line-height: 1.45;
+            font-weight: 700;
+            white-space: normal;
+            text-align: left;
+            opacity: 0;
+            visibility: hidden;
+            transform: translate(-50%, 4px);
+            transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+            pointer-events: none;
+        }
+
+        .board-help::before {
+            content: "";
+            position: absolute;
+            left: 50%;
+            bottom: calc(100% + 5px);
+            z-index: 21;
+            width: 9px;
+            height: 9px;
+            background: rgba(23, 33, 29, 0.92);
+            opacity: 0;
+            visibility: hidden;
+            transform: translate(-50%, 4px) rotate(45deg);
+            transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+            pointer-events: none;
+        }
+
+        .board-help:hover,
+        .board-help:focus-visible {
+            color: #fff;
+            background: var(--green-dark);
+        }
+
+        .board-help:hover::after,
+        .board-help:focus-visible::after,
+        .board-help:hover::before,
+        .board-help:focus-visible::before {
+            opacity: 1;
+            visibility: visible;
+            transform: translate(-50%, 0);
+        }
+
+        .board-help:hover::before,
+        .board-help:focus-visible::before {
+            transform: translate(-50%, 0) rotate(45deg);
+        }
+
+        .board-rank {
+            width: 34px;
+            color: var(--green-dark);
+            text-align: center;
+            font-weight: 900;
+            flex: 0 0 auto;
+        }
+
+        .board-score {
+            color: var(--blue);
+            font-weight: 900;
+            white-space: nowrap;
+        }
+
+        .board-empty {
+            display: grid;
+            place-items: center;
+            min-height: 96px;
+            color: var(--muted);
+            font-size: 14px;
+            font-weight: 800;
+            text-align: center;
+        }
+
+        .correct-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            display: grid;
+            place-items: center;
+            padding: 32px;
+            color: #fff;
+            background: rgba(15, 112, 76, 0.92);
+            backdrop-filter: blur(2px);
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 0.22s ease, visibility 0.22s ease;
+            overflow: hidden;
+        }
+
+        .correct-overlay::before,
+        .correct-overlay::after {
+            display: none;
+        }
+
+        .correct-overlay.show {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .correct-card {
+            position: relative;
+            z-index: 1;
+            display: grid;
+            justify-items: center;
+            gap: 18px;
+            align-items: center;
+            width: min(100%, 760px);
+            text-align: center;
+            text-shadow: 0 8px 28px rgba(4, 34, 24, 0.28);
+            animation: correct-pop 0.28s ease-out both;
+        }
+
+        .correct-mark {
+            width: clamp(74px, 11vw, 112px);
+            height: clamp(74px, 11vw, 112px);
+            margin: 0 0 4px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            color: var(--green-dark);
+            background: rgba(255, 255, 255, 0.95);
+            box-shadow: 0 18px 44px rgba(4, 34, 24, 0.22);
+            font-size: clamp(44px, 7vw, 72px);
+            line-height: 1;
+            font-weight: 900;
+        }
+
+        .correct-name {
+            color: #fff;
+            font-size: clamp(48px, 9vw, 108px);
+            line-height: 1.08;
+            font-weight: 900;
+            overflow-wrap: anywhere;
+        }
+
+        .correct-text {
+            margin-top: 0;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: clamp(24px, 4vw, 48px);
+            line-height: 1.16;
+            font-weight: 900;
+        }
+
+        @keyframes correct-pop {
+            from {
+                opacity: 0;
+                transform: translateY(12px) scale(0.97);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        @media (max-width: 820px) {
+            body {
+                align-items: flex-start;
+                padding: 14px;
+            }
+
+            .hero-grid,
+            .leaderboards {
+                grid-template-columns: 1fr;
+            }
+
+            .stage {
+                min-height: 360px;
+            }
+
+            .topbar {
+                align-items: flex-start;
+            }
+        }
+
+        @media (max-width: 520px) {
+            #login-page {
+                padding: 30px 20px;
+                border-radius: 22px;
+            }
+
+            .topbar {
+                padding: 14px;
+            }
+
+            .brand-icon {
+                width: 40px;
+                height: 40px;
+            }
+
+            #user-name {
+                font-size: 18px;
+            }
+
+            .stage {
+                padding: 16px;
+                border-radius: 20px;
+            }
+
+            .stage-content {
+                min-height: 324px;
+            }
+
+            .status-banner {
+                font-size: 16px;
+            }
+
+            .admin-btns .btn,
+            .judge-btns .btn {
+                flex: 1 1 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="correct-overlay" id="correct-overlay" aria-live="polite" aria-hidden="true">
+    <div class="correct-card">
+        <div class="correct-mark">✓</div>
+        <div class="correct-name" id="correct-name"></div>
+        <div class="correct-text">答对 +5</div>
+    </div>
+</div>
+
+<div id="login-page">
+    <div class="login-mark">抢</div>
+    <h1>课堂抢答系统</h1>
+    <div class="input-shell">
+        <span>学号</span>
+        <input type="text" id="student-id-input" placeholder="例如 A001"
+               autocomplete="off" autofocus maxlength="20">
+    </div>
+    <div class="input-shell">
+        <span>密码</span>
+        <input type="password" id="password-input" placeholder="首次登录设置密码"
+               autocomplete="current-password" maxlength="32">
+    </div>
+    <button onclick="doLogin()">进入课堂</button>
+    <div id="login-error"></div>
+</div>
+
+<div id="main-page">
+    <div class="shell">
+        <div class="topbar">
+            <div class="brand">
+                <div class="brand-icon">抢</div>
+                <div class="user-info">
+                    <div class="label">当前账号</div>
+                    <div class="user-line">
+                        <span class="name" id="user-name"></span>
+                        <span id="user-id"></span>
+                    </div>
+                    <div class="nickname-line">
+                        <span class="nickname-label">昵称</span>
+                        <input type="text" id="nickname-input" placeholder="自定义昵称" maxlength="10" />
+                        <button class="btn-nickname" onclick="setNickname()">保存</button>
+                    </div>
+                </div>
+            </div>
+            <div class="topbar-right">
+                <div class="status-bar" id="status-bar">
+                    <span class="status-item"><span class="status-dot dot-good" id="ping-dot"></span>延迟 <span class="status-value" id="ping-value">--</span> ms</span>
+                    <span class="status-item">网速 <span class="status-value" id="speed-value">--</span></span>
+                    <span class="status-item">在线 <span class="status-value" id="online-value">0</span> 人</span>
+                </div>
+                <span class="badge" id="user-badge"></span>
+            </div>
+        </div>
+
+        <div class="hero-grid">
+            <section class="stage stage-idle" id="buzz-stage" aria-label="抢答操作区" onclick="doBuzz()" onselectstart="return false" oncontextmenu="return false">
+                <div class="stage-content">
+                    <div class="status-banner status-idle" id="status-banner">等待管理员发起抢答...</div>
+
+                    <div class="buzz-area">
+                        <button class="buzz-btn buzz-red" id="buzz-btn" disabled>准备</button>
+                        <div class="clicker-timer" id="clicker-timer" style="display:none;"></div>
+                        <div class="clicker-counter" id="clicker-counter" style="display:none;"></div>
+                        <div class="buzz-result" id="buzz-result"></div>
+                    </div>
+                </div>
+            </section>
+
+            <aside class="side-stack">
+                <div class="admin-panel" id="admin-panel">
+                    <h3>管理面板</h3>
+                    <div class="mode-selector" id="mode-selector">
+                        <button class="mode-option active" data-mode="reaction" onclick="selectMode('reaction')">抢答模式</button>
+                        <button class="mode-option" data-mode="clicker" onclick="selectMode('clicker')">连点模式</button>
+                    </div>
+                    <div class="admin-btns">
+                        <button class="btn btn-start" onclick="loadQuestionBank('bank1')">Session 1</button>
+                        <button class="btn btn-start" onclick="loadQuestionBank('session2')">Session 2</button>
+                        <button class="btn btn-start" onclick="loadQuestionBank('session3')">Session 3</button>
+                        <button class="btn btn-start" id="btn-start" onclick="startRound()">发起抢答</button>
+                        <button class="btn btn-cancel" id="btn-cancel" onclick="cancelRound()" style="display:none;">取消本轮</button>
+                        <button class="btn btn-clear" onclick="clearAll()">清空数据</button>
+                    </div>
+                </div>
+
+                <div class="question-panel" id="question-panel">
+                    <div class="question-meta">
+                        <span id="question-progress">题库未加载</span>
+                        <span id="question-score">5 分</span>
+                    </div>
+                    <h3 class="question-title" id="question-title">题目</h3>
+                    <div class="question-current" id="question-current"></div>
+                    <div class="answer-eligibility" id="answer-eligibility">你已获得答题资格</div>
+                    <div class="admin-btns" id="answer-mode-selector" style="display:none;">
+                        <button class="btn btn-start" onclick="selectAnswerMode('choice')">选择题</button>
+                        <button class="btn btn-correct" onclick="selectAnswerMode('blank')">填空题 +8</button>
+                    </div>
+                    <div class="question-prompt" id="question-prompt"></div>
+                    <div class="choice-list" id="choice-list"></div>
+                    <div class="question-current" id="blank-live-display" style="display:none;"></div>
+                    <div class="blank-answer-row" id="blank-answer-row" style="display:none;">
+                        <input type="text" id="blank-answer-input" placeholder="输入答案" oninput="sendBlankLiveAnswer()" />
+                        <button class="btn btn-correct" onclick="submitBlankAnswer()">提交</button>
+                        <button class="btn btn-cancel" id="btn-force-submit" onclick="forceSubmitBlank()" style="display:none;">强制提交</button>
+                    </div>
+                    <div class="question-hint" id="question-hint"></div>
+                    <div class="answer-status" id="answer-status"></div>
+                </div>
+
+                <div class="judge-panel" id="judge-panel">
+                    <p class="judge-kicker">当前评判</p>
+                    <div class="responder-name" id="judge-name"></div>
+                    <div class="responder-info" id="judge-info"></div>
+                    <div class="judge-btns">
+                        <button class="btn btn-correct" onclick="judge(true)">回答正确</button>
+                        <button class="btn btn-wrong" onclick="judge(false)">回答错误</button>
+                    </div>
+                </div>
+
+                <div class="response-list" id="response-list">
+                    <h3>本轮抢答记录</h3>
+                    <div id="response-items"></div>
+                </div>
+            </aside>
+        </div>
+
+        <div class="leaderboards">
+            <div class="board" id="board-round">
+                <h3><span class="board-title">本轮排名 <span class="board-help" tabindex="0" data-tip="反应速度使用本机时间差计算，与网络延迟无关" aria-label="反应速度说明">?</span></span> <span class="board-meta">按反应时间</span></h3>
+                <div id="board-round-body"></div>
+            </div>
+            <div class="board" id="board-total">
+                <h3>总分排名 <span class="board-meta">累计得分</span></h3>
+                <div id="board-total-body"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+var STUDENT_MAP = {{ student_map_json | safe }};
+
+var socket = io();
+var myInfo = null;
+var roundState = 'idle';
+var gameMode = 'reaction';   // 'reaction' | 'clicker'
+var responses = [];
+var currentResponderIndex = 0;
+var totalScores = {};
+var roundHistory = [];
+var nicknames = {};
+var disqualifiedStudents = [];
+var questionState = {
+    has_bank: false,
+    total: 0,
+    index: 0,
+    question: null,
+    current_responder: null,
+    score: 5,
+    hint_revealed: false,
+    attempts: [],
+    answer_mode: null,
+    first_responder_id: null,
+    blank_live_answer: ''
+};
+var buzzClicked = false;
+var myReactionTime = null;
+var myBuzzRank = null;
+var localRoundStart = null;  // 客户端看到绿灯的本地时间戳
+var localClickCount = 0;     // 连点模式本地计数
+var clickerTimerInterval = null;  // 倒计时定时器
+var clickerRemaining = 10;   // 连点模式剩余秒数
+var correctOverlayTimer = null;
+
+function displayName(r) {
+    // r can be a response object {name, nickname, student_id}
+    // or a score entry {name, student_id, score}; nickname is looked up from nicknames map
+    var nn = r.nickname || nicknames[r.student_id] || '';
+    var rn = r.name || STUDENT_MAP[r.student_id] || r.student_id;
+    if (nn) {
+        return '<span class="display-nickname">' + escapeHtml(nn) + '</span> ' +
+               '<span class="display-realname">(' + escapeHtml(rn) + ')</span>';
+    }
+    return escapeHtml(rn);
+}
+
+socket.on('connected', function() {
+    console.log('WebSocket connected');
+});
+
+socket.on('login_success', function(data) {
+    myInfo = data;
+    document.getElementById('login-page').style.display = 'none';
+    document.getElementById('main-page').style.display = 'block';
+    document.getElementById('user-id').textContent = '学号 ' + data.student_id;
+    document.getElementById('user-name').textContent = data.name;
+
+    var badge = document.getElementById('user-badge');
+    if (data.is_admin) {
+        badge.textContent = '管理员';
+        badge.className = 'badge badge-admin';
+        document.getElementById('admin-panel').style.display = 'block';
+    } else {
+        badge.textContent = '学生';
+        badge.className = 'badge badge-student';
+    }
+});
+
+socket.on('login_error', function(data) {
+    document.getElementById('login-error').textContent = data.message;
+});
+
+socket.on('kicked', function(data) {
+    alert(data.message);
+    location.reload();
+});
+
+socket.on('full_state', function(data) {
+    var prevState = roundState;
+    var prevMode = gameMode;
+    roundState = data.round_state;
+    gameMode = data.mode || 'reaction';
+    responses = data.responses || [];
+    currentResponderIndex = data.current_responder_index || 0;
+    totalScores = data.total_scores || {};
+    roundHistory = data.round_history || [];
+    nicknames = data.nicknames || {};
+    disqualifiedStudents = data.disqualified_students || [];
+    questionState = data.question_state || questionState;
+
+    // 状态变为 active 时记录客户端本地时间
+    if (roundState === 'active' && prevState !== 'active') {
+        localRoundStart = performance.now();
+        localClickCount = 0;
+        updateModeSelector();
+        if (gameMode === 'clicker') {
+            startClickerTimer();
+        }
+    }
+    if (roundState === 'idle') {
+        localRoundStart = null;
+        localClickCount = 0;
+        stopClickerTimer();
+    }
+    if (roundState === 'judging' && prevState === 'active') {
+        stopClickerTimer();
+    }
+    if (gameMode !== prevMode) {
+        updateModeSelector();
+    }
+
+    updateUI();
+    updateNicknameInput();
+});
+
+socket.on('nicknames_update', function(data) {
+    nicknames = data.nicknames || {};
+    updateUI();
+    updateNicknameInput();
+});
+
+socket.on('buzz_success', function(data) {
+    buzzClicked = true;
+    myReactionTime = data.reaction_time_ms;
+    myBuzzRank = data.rank;
+    document.getElementById('buzz-result').textContent =
+        '本地计时 ' + data.reaction_time_ms + ' ms · 排名第 ' + data.rank + ' · 等待结果';
+    updateStatusBanner();
+    updateBuzzButton();
+});
+
+socket.on('buzz_error', function(data) {
+    alert(data.message);
+});
+
+socket.on('buzz_disqualified', function(data) {
+    buzzClicked = true;
+    document.getElementById('buzz-result').textContent = data.message || '红灯提前点击，本轮取消资格';
+    updateBuzzButton();
+});
+
+socket.on('responses_update', function(data) {
+    responses = data.responses || [];
+    updateResponseList();
+    updateLeaderboards();
+});
+
+socket.on('click_count', function(data) {
+    localClickCount = data.count;
+    updateClickerDisplay();
+});
+
+socket.on('click_counts_update', function(data) {
+    // 管理员端可显示实时排名
+    var counts = data.click_counts || {};
+    updateClickerLeaderboard(counts);
+});
+
+socket.on('answer_correct', function(data) {
+    showCorrectOverlay(data.display_name || data.nickname || data.name || data.student_id || '');
+});
+
+socket.on('question_bank_loaded', function(data) {
+    var status = document.getElementById('answer-status');
+    if (status) {
+        status.textContent = '已加载 ' + (data.name || '题库') + '，共 ' + (data.total || 0) + ' 题';
+    }
+});
+
+socket.on('answer_result', function(data) {
+    var status = document.getElementById('answer-status');
+    if (status) {
+        status.textContent = data.message || '红灯提前点击，本轮取消资格';
+    }
+});
+
+socket.on('error', function(data) {
+    alert(data.message);
+});
+
+function showCorrectOverlay(name) {
+    var overlay = document.getElementById('correct-overlay');
+    var nameEl = document.getElementById('correct-name');
+    if (!overlay || !nameEl) return;
+
+    nameEl.textContent = String(name || '同学');
+    overlay.classList.remove('show');
+    void overlay.offsetWidth;
+    overlay.setAttribute('aria-hidden', 'false');
+    overlay.classList.add('show');
+
+    if (correctOverlayTimer) {
+        clearTimeout(correctOverlayTimer);
+    }
+    correctOverlayTimer = setTimeout(function() {
+        overlay.classList.remove('show');
+        overlay.setAttribute('aria-hidden', 'true');
+        correctOverlayTimer = null;
+    }, 2200);
+}
+
+function doLogin() {
+    var input = document.getElementById('student-id-input');
+    var passwordInput = document.getElementById('password-input');
+    var sid = input.value.trim();
+    var password = passwordInput ? passwordInput.value.trim() : '';
+    if (!sid) {
+        document.getElementById('login-error').textContent = '请输入学号';
+        return;
+    }
+    if (!password) {
+        document.getElementById('login-error').textContent = '请输入密码';
+        return;
+    }
+    document.getElementById('login-error').textContent = '';
+    socket.emit('login', { student_id: sid, password: password });
+}
+
+document.getElementById('student-id-input').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') doLogin();
+});
+
+document.getElementById('password-input').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') doLogin();
+});
+
+document.getElementById('nickname-input').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') setNickname();
+});
+
+function setNickname() {
+    var input = document.getElementById('nickname-input');
+    var nickname = input.value.trim();
+    socket.emit('set_nickname', { nickname: nickname });
+}
+
+function updateNicknameInput() {
+    if (!myInfo) return;
+    var input = document.getElementById('nickname-input');
+    var currentNick = nicknames[myInfo.student_id] || '';
+    if (input.value !== currentNick) {
+        input.value = currentNick;
+    }
+}
+
+function selectMode(mode) {
+    if (!myInfo || !myInfo.is_admin) return;
+    gameMode = mode;
+    updateModeSelector();
+}
+
+function loadQuestionBank(bankKey) {
+    if (!myInfo || !myInfo.is_admin) return;
+    socket.emit('load_question_bank', { bank_key: bankKey || 'bank1' });
+}
+
+function updateModeSelector() {
+    var options = document.querySelectorAll('.mode-option');
+    options.forEach(function(opt) {
+        if (opt.getAttribute('data-mode') === gameMode) {
+            opt.classList.add('active');
+        } else {
+            opt.classList.remove('active');
+        }
+    });
+    // 更新发起按钮文案
+    var btnStart = document.getElementById('btn-start');
+    if (btnStart) {
+        btnStart.textContent = gameMode === 'clicker' ? '发起连点' : '发起抢答';
+    }
+}
+
+function startRound() {
+    socket.emit('start_round', { mode: gameMode });
+}
+
+function cancelRound() {
+    socket.emit('cancel_round');
+}
+
+function clearAll() {
+    if (confirm('确定要清空全部数据吗？本轮排名和历史总分都会清除。')) {
+        socket.emit('clear_all');
+    }
+}
+
+function judge(correct) {
+    socket.emit('judge', { correct: correct });
+}
+
+function selectAnswerMode(mode) {
+    socket.emit('select_answer_mode', { mode: mode });
+}
+
+function submitChoiceAnswer(answer) {
+    socket.emit('submit_answer', { answer: answer });
+}
+
+function submitBlankAnswer() {
+    var input = document.getElementById('blank-answer-input');
+    var answer = input ? input.value.trim() : '';
+    socket.emit('submit_answer', { answer: answer });
+}
+
+function sendBlankLiveAnswer() {
+    var input = document.getElementById('blank-answer-input');
+    socket.emit('blank_answer_update', { answer: input ? input.value : '' });
+}
+
+function forceSubmitBlank() {
+    socket.emit('force_submit_blank');
+}
+
+function doBuzz() {
+    console.log('doBuzz called, roundState=' + roundState + ', buzzClicked=' + buzzClicked + ', gameMode=' + gameMode + ', localRoundStart=' + localRoundStart);
+    if (gameMode === 'reaction' && roundState === 'waiting' && !buzzClicked) {
+        socket.emit('buzz', {});
+        return;
+    }
+    if (roundState !== 'active') return;
+
+    // ========== 连点模式 ==========
+    if (gameMode === 'clicker') {
+        // 乐观更新本地计数，立即反馈
+        localClickCount++;
+        updateClickerDisplay();
+        try {
+            socket.emit('buzz', {});
+        } catch (e) {
+            alert('连点出错: ' + e.message);
+            console.error(e);
+        }
+        return;
+    }
+
+    // ========== 抢答模式 ==========
+    if (buzzClicked) return;
+    try {
+        var clientReaction = localRoundStart ? Math.round(window.performance.now() - localRoundStart) : 0;
+        console.log('Emitting buzz with client_reaction_ms=' + clientReaction);
+        socket.emit('buzz', { client_reaction_ms: clientReaction });
+    } catch (e) {
+        alert('抢答出错: ' + e.message);
+        console.error(e);
+    }
+}
+
+function updateUI() {
+    updateStatusBanner();
+    updateBuzzButton();
+    updateClickerDisplay();
+    updateAdminPanel();
+    updateJudgePanel();
+    updateQuestionPanel();
+    updateResponseList();
+    updateLeaderboards();
+}
+
+// ========== 连点模式辅助函数 ==========
+
+function startClickerTimer() {
+    stopClickerTimer();
+    clickerRemaining = 10;
+    updateClickerTimerDisplay();
+    var timerEl = document.getElementById('clicker-timer');
+    if (timerEl) timerEl.style.display = '';
+    clickerTimerInterval = setInterval(function() {
+        clickerRemaining = Math.max(0, Math.round(10 - (performance.now() - localRoundStart) / 1000));
+        updateClickerTimerDisplay();
+        if (clickerRemaining <= 0) {
+            stopClickerTimer();
+        }
+    }, 200);
+}
+
+function stopClickerTimer() {
+    if (clickerTimerInterval) {
+        clearInterval(clickerTimerInterval);
+        clickerTimerInterval = null;
+    }
+    var timerEl = document.getElementById('clicker-timer');
+    if (timerEl) timerEl.style.display = 'none';
+    var counterEl = document.getElementById('clicker-counter');
+    if (counterEl) counterEl.style.display = 'none';
+}
+
+function updateClickerTimerDisplay() {
+    var el = document.getElementById('clicker-timer');
+    if (el) {
+        el.textContent = '剩余时间: ' + clickerRemaining + 's';
+    }
+}
+
+function updateClickerDisplay() {
+    var counterEl = document.getElementById('clicker-counter');
+    if (gameMode === 'clicker' && roundState === 'active') {
+        if (counterEl) {
+            counterEl.style.display = '';
+            counterEl.textContent = '点击次数: ' + localClickCount;
+        }
+    } else if (roundState !== 'active') {
+        if (counterEl) {
+            counterEl.style.display = 'none';
+        }
+    }
+}
+
+function updateClickerLeaderboard(counts) {
+    // 实时更新本轮排名面板
+    if (gameMode !== 'clicker') return;
+    var roundBody = document.getElementById('board-round-body');
+    if (!roundBody) return;
+    var arr = [];
+    for (var sid in counts) {
+        if (Object.prototype.hasOwnProperty.call(counts, sid)) {
+            arr.push({ student_id: sid, count: counts[sid] });
+        }
+    }
+    arr.sort(function(a, b) { return b.count - a.count; });
+    if (arr.length === 0) {
+        roundBody.innerHTML = '<div class="board-empty">等待点击...</div>';
+        return;
+    }
+    var html = '';
+    for (var i = 0; i < arr.length; i++) {
+        var medal = i === 0 ? '1' : (i === 1 ? '2' : (i === 2 ? '3' : (i + 1)));
+        html += '<div class="board-item">' +
+            '<span class="board-rank">' + medal + '</span>' +
+            '<span class="board-name">' + displayName(arr[i]) + '</span>' +
+            '<span class="board-meta">' + arr[i].count + ' 次</span>' +
+            '</div>';
+    }
+    roundBody.innerHTML = html;
+}
+
+function updateStatusBanner() {
+    var banner = document.getElementById('status-banner');
+    var stage = document.getElementById('buzz-stage');
+    banner.className = 'status-banner status-' + roundState;
+    if (stage) {
+        var stageClass = 'stage';
+        if (roundState === 'active' && gameMode === 'clicker') {
+            stageClass += ' stage-active-clicker';
+        } else if (buzzClicked && roundState !== 'idle') {
+            stageClass += ' stage-buzzed';
+        } else {
+            stageClass += ' stage-' + roundState;
+        }
+        stage.className = stageClass;
+    }
+    var msgs = {
+        'idle': '',
+        'waiting': '',
+        'active': '',
+        'judging': ''
+    };
+    banner.textContent = msgs[roundState] || '';
+}
+
+function updateBuzzButton() {
+    var btn = document.getElementById('buzz-btn');
+    var resultDiv = document.getElementById('buzz-result');
+    var disqualified = myInfo && disqualifiedStudents.indexOf(myInfo.student_id) !== -1;
+
+    // ========== 连点模式 ==========
+    if (gameMode === 'clicker') {
+        if (roundState === 'active') {
+            btn.className = 'buzz-btn';
+            btn.textContent = '连点!';
+            btn.disabled = false;
+        } else if (roundState === 'waiting') {
+            btn.className = 'buzz-btn buzz-red';
+            btn.textContent = '准备连点...';
+            btn.disabled = true;
+        } else if (roundState === 'judging') {
+            btn.className = 'buzz-btn buzz-red';
+            btn.textContent = '时间到';
+            btn.disabled = true;
+            resultDiv.textContent = '总计 ' + localClickCount + ' 次点击';
+        } else {
+            btn.className = 'buzz-btn buzz-red';
+            btn.textContent = '等待';
+            btn.disabled = true;
+        }
+
+        if (roundState === 'idle') {
+            localClickCount = 0;
+            resultDiv.textContent = '';
+        } else if (roundState === 'active') {
+            resultDiv.textContent = '疯狂点击按钮，10 秒倒计时';
+        } else if (roundState === 'waiting') {
+            resultDiv.textContent = '连点即将开始，做好准备';
+        }
+        return;
+    }
+
+    // ========== 抢答模式 ==========
+    if (roundState === 'active') {
+        btn.className = 'buzz-btn buzz-green';
+        btn.textContent = buzzClicked ? '等待结果' : 'Click!';
+        btn.disabled = buzzClicked || disqualified;
+        if (disqualified) btn.textContent = '已取消资格';
+    } else if (roundState === 'waiting') {
+        btn.className = 'buzz-btn buzz-red';
+        btn.textContent = '...';
+        btn.disabled = disqualified;
+        if (disqualified) btn.textContent = '已取消资格';
+    } else if (roundState === 'judging') {
+        btn.className = 'buzz-btn buzz-red';
+        btn.textContent = buzzClicked ? '等待结果' : '已结束';
+        btn.disabled = true;
+    } else {
+        btn.className = 'buzz-btn buzz-red';
+        btn.textContent = '等待';
+        btn.disabled = true;
+    }
+
+    if (roundState === 'idle') {
+        buzzClicked = false;
+        myReactionTime = null;
+        myBuzzRank = null;
+        resultDiv.textContent = '';
+    } else if (disqualified) {
+        resultDiv.textContent = '红灯提前点击，本轮取消资格';
+    } else if (buzzClicked && myReactionTime !== null) {
+        resultDiv.textContent = '本地计时 ' + myReactionTime + ' ms · 排名第 ' + myBuzzRank + ' · 等待结果';
+    } else if (roundState === 'active') {
+        resultDiv.textContent = '点击绿色区域完成抢答';
+    } else if (roundState === 'waiting') {
+        resultDiv.textContent = '看到绿色后再点击';
+    } else if (roundState === 'judging') {
+        resultDiv.textContent = '本轮正在评判';
+    }
+}
+
+function updateAdminPanel() {
+    if (!myInfo || !myInfo.is_admin) return;
+    var btnStart = document.getElementById('btn-start');
+    var btnCancel = document.getElementById('btn-cancel');
+
+    if (roundState === 'idle') {
+        btnStart.style.display = '';
+        btnCancel.style.display = 'none';
+    } else {
+        btnStart.style.display = 'none';
+        btnCancel.style.display = '';
+    }
+}
+
+function updateJudgePanel() {
+    var panel = document.getElementById('judge-panel');
+    if (!myInfo || !myInfo.is_admin || roundState !== 'judging') {
+        panel.style.display = 'none';
+        return;
+    }
+
+    if (currentResponderIndex >= responses.length) {
+        panel.style.display = 'none';
+        return;
+    }
+
+    panel.style.display = 'block';
+    var r = responses[currentResponderIndex];
+    document.getElementById('judge-name').innerHTML = displayName(r);
+    if (gameMode === 'clicker') {
+        document.getElementById('judge-info').textContent =
+            '点击次数: ' + (r.click_count || r.reaction_time_ms) + ' 次 | 排名: ' + (currentResponderIndex + 1);
+    } else {
+        document.getElementById('judge-info').textContent =
+            '反应时间: ' + r.reaction_time_ms + ' ms | 排名: ' + (currentResponderIndex + 1);
+    }
+}
+
+function updateQuestionPanel() {
+    var panel = document.getElementById('question-panel');
+    if (!panel) return;
+
+    var hasBank = !!(questionState && questionState.has_bank);
+    if (!hasBank) {
+        panel.style.display = 'none';
+        return;
+    }
+
+    panel.style.display = 'block';
+    var progress = document.getElementById('question-progress');
+    var scoreEl = document.getElementById('question-score');
+    var title = document.getElementById('question-title');
+    var currentEl = document.getElementById('question-current');
+    var eligibility = document.getElementById('answer-eligibility');
+    var prompt = document.getElementById('question-prompt');
+    var choiceList = document.getElementById('choice-list');
+    var modeSelector = document.getElementById('answer-mode-selector');
+    var liveDisplay = document.getElementById('blank-live-display');
+    var blankRow = document.getElementById('blank-answer-row');
+    var blankInput = document.getElementById('blank-answer-input');
+    var forceBtn = document.getElementById('btn-force-submit');
+    var hint = document.getElementById('question-hint');
+    var status = document.getElementById('answer-status');
+
+    var total = questionState.total || 0;
+    var currentIndex = (questionState.index || 0) + 1;
+    progress.textContent = (questionState.bank_name || '题库') + ' - ' + currentIndex + '/' + total;
+    scoreEl.textContent = (questionState.score || 5) + ' 分';
+
+    var q = questionState.question;
+    if (!q) {
+        title.textContent = '题库已加载';
+        currentEl.textContent = '等待抢答结束后发题';
+        eligibility.style.display = 'none';
+        modeSelector.style.display = 'none';
+        liveDisplay.style.display = 'none';
+        prompt.textContent = '';
+        choiceList.innerHTML = '';
+        blankRow.style.display = 'none';
+        hint.style.display = 'none';
+        if (roundState !== 'judging') status.textContent = '';
+        return;
+    }
+
+    var responder = questionState.current_responder;
+    var answerMode = questionState.answer_mode || null;
+    var canAnswer = !!(myInfo && responder && responder.student_id === myInfo.student_id && roundState === 'judging');
+    var isFirstResponder = !!(myInfo && myInfo.student_id === questionState.first_responder_id);
+    var canChooseMode = canAnswer && isFirstResponder && !answerMode;
+    var canChoiceAnswer = canAnswer && answerMode === 'choice';
+    var canBlankAnswer = canAnswer && answerMode === 'blank';
+
+    title.textContent = '第 ' + (q.number || currentIndex) + ' 题';
+    currentEl.innerHTML = responder ? displayName(responder) + ' 正在作答' : '等待当前答题人';
+    eligibility.style.display = canAnswer ? 'block' : 'none';
+    prompt.textContent = q.prompt || '';
+    modeSelector.style.display = canChooseMode ? 'flex' : 'none';
+
+    if (!answerMode) {
+        choiceList.innerHTML = '';
+        blankRow.style.display = 'none';
+        liveDisplay.style.display = 'none';
+        status.innerHTML = canChooseMode ? '请选择本题形式' : (responder ? displayName(responder) + ' 正在选择题型' : '等待第一名选择题型');
+    } else if (answerMode === 'choice' && q.type === 'choice') {
+        blankRow.style.display = 'none';
+        liveDisplay.style.display = 'none';
+        var html = '';
+        var options = q.options || [];
+        for (var i = 0; i < options.length; i++) {
+            var opt = options[i];
+            html += '<button class="choice-btn" ' +
+                (canChoiceAnswer ? '' : 'disabled ') +
+                'onclick="submitChoiceAnswer(\'' + escapeHtml(opt.key) + '\')">' +
+                escapeHtml(opt.key + '. ' + opt.text) +
+                '</button>';
+        }
+        choiceList.innerHTML = html;
+        status.innerHTML = canChoiceAnswer ? '请选择答案' : (responder ? displayName(responder) + ' 正在作答' : '等待当前答题人选择');
+    } else {
+        choiceList.innerHTML = '';
+        blankRow.style.display = '';
+        liveDisplay.style.display = 'block';
+        liveDisplay.textContent = '填空输入: ' + (questionState.blank_live_answer || '');
+        blankInput.disabled = !canBlankAnswer;
+        if (document.activeElement !== blankInput) {
+            blankInput.value = questionState.blank_live_answer || '';
+        }
+        forceBtn.style.display = (myInfo && myInfo.is_admin && answerMode === 'blank') ? '' : 'none';
+        status.innerHTML = canBlankAnswer ? '输入会实时同步给全员' : (responder ? displayName(responder) + ' 正在作答' : '正在同步显示填空输入');
+    }
+
+    if (questionState.hint_revealed && q.hint) {
+        hint.style.display = 'block';
+        hint.textContent = '提示: ' + q.hint;
+    } else {
+        hint.style.display = 'none';
+        hint.textContent = '';
+    }
+}
+
+function updateResponseList() {
+    var list = document.getElementById('response-list');
+    var body = document.getElementById('response-items');
+
+    if (responses.length === 0) {
+        list.style.display = 'none';
+        return;
+    }
+
+    list.style.display = 'block';
+    var html = '';
+    var showCount = Math.min(responses.length, 5);
+    for (var i = 0; i < showCount; i++) {
+        var r = responses[i];
+        var rankClass = i === 0 ? 'rank-1' : (i === 1 ? 'rank-2' : (i === 2 ? 'rank-3' : 'rank-other'));
+        var judgedClass = '';
+        var judgeLabel = '';
+
+        if (roundState === 'idle' && roundHistory.length > 0) {
+            var lastRound = roundHistory[roundHistory.length - 1];
+            if (i < currentResponderIndex) {
+                judgedClass = ' response-judged';
+                judgeLabel = '<span class="judge-badge judge-wrong">错误</span>';
+            } else if (lastRound.scorer_id && r.student_id === lastRound.scorer_id) {
+                judgeLabel = '<span class="judge-badge judge-correct">正确 +5</span>';
+            }
+        }
+
+        var timeLabel = '';
+        if (gameMode === 'clicker') {
+            timeLabel = (r.click_count || r.reaction_time_ms) + ' 次';
+        } else {
+            timeLabel = r.reaction_time_ms + ' ms';
+        }
+
+        html += '<div class="response-item' + judgedClass + '">' +
+            '<span class="response-rank ' + rankClass + '">' + (i + 1) + '</span>' +
+            '<span class="response-name">' + displayName(r) + '</span>' +
+            '<span class="response-meta">' + escapeHtml(r.student_id) + '</span>' +
+            '<span class="response-time">' + timeLabel + '</span>' +
+            judgeLabel +
+            '</div>';
+    }
+    body.innerHTML = html;
+}
+
+function updateLeaderboards() {
+    // 鏇存柊杞鎺掑悕鏍囬
+    var roundHeader = document.querySelector('#board-round h3 .board-meta');
+    if (roundHeader) {
+        roundHeader.textContent = gameMode === 'clicker' ? '按点击次数' : '按反应时间';
+    }
+
+    var roundBody = document.getElementById('board-round-body');
+    if (responses.length === 0) {
+        roundBody.innerHTML = '<div class="board-empty">暂无本轮数据</div>';
+    } else {
+        var scorerId = null;
+        if (roundHistory.length > 0) {
+            scorerId = roundHistory[roundHistory.length - 1].scorer_id;
+        }
+        var roundHtml = '';
+        for (var i = 0; i < responses.length; i++) {
+            var r = responses[i];
+            var medal = i === 0 ? '1' : (i === 1 ? '2' : (i === 2 ? '3' : (i + 1)));
+            var scored = (scorerId === r.student_id) ? '+5' : '';
+            var metaLabel = (gameMode === 'clicker')
+                ? (r.click_count || r.reaction_time_ms) + ' 次'
+                : r.reaction_time_ms + ' ms';
+            roundHtml += '<div class="board-item">' +
+                '<span class="board-rank">' + medal + '</span>' +
+                '<span class="board-name">' + displayName(r) + '</span>' +
+                '<span class="board-meta">' + metaLabel + '</span>' +
+                '<span class="board-score">' + scored + '</span>' +
+                '</div>';
+        }
+        roundBody.innerHTML = roundHtml;
+    }
+
+    var totalBody = document.getElementById('board-total-body');
+    var scoresArr = [];
+    for (var sid in totalScores) {
+        if (Object.prototype.hasOwnProperty.call(totalScores, sid)) {
+            scoresArr.push({ student_id: sid, score: totalScores[sid] });
+        }
+    }
+    scoresArr.sort(function(a, b) { return b.score - a.score; });
+
+    if (scoresArr.length === 0) {
+        totalBody.innerHTML = '<div class="board-empty">暂无总分数据</div>';
+    } else {
+        var totalHtml = '';
+        var visibleRank = 0;
+        for (var j = 0; j < scoresArr.length; j++) {
+            var s = scoresArr[j];
+            if (s.score === 0) continue;
+            visibleRank += 1;
+            totalHtml += '<div class="board-item">' +
+                '<span class="board-rank">' + visibleRank + '</span>' +
+                '<span class="board-name">' + displayName(s) + '</span>' +
+                '<span class="board-score">' + s.score + ' 分</span>' +
+                '</div>';
+        }
+        if (!totalHtml) {
+            totalHtml = '<div class="board-empty">暂无得分</div>';
+        }
+        totalBody.innerHTML = totalHtml;
+    }
+}
+
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+// ========== 状态栏：延迟、网速、在线人数 ==========
+
+var pingTimer = null;
+var pingHistory = [];
+var myPing = 0;  // 当前平均延迟
+socket.on('pong', function(data) {
+    var rtt = Date.now() - data.client_time;
+    pingHistory.push(rtt);
+    if (pingHistory.length > 5) pingHistory.shift();
+    myPing = Math.round(pingHistory.reduce(function(a, b) { return a + b; }, 0) / pingHistory.length);
+    updatePingDisplay(myPing);
+});
+
+socket.on('online_count', function(data) {
+    document.getElementById('online-value').textContent = data.count;
+});
+
+function sendPing() {
+    socket.emit('ping', { client_time: Date.now() });
+}
+
+function updatePingDisplay(ms) {
+    var dot = document.getElementById('ping-dot');
+    var val = document.getElementById('ping-value');
+    val.textContent = ms;
+    dot.className = 'status-dot ' + (ms < 80 ? 'dot-good' : ms < 200 ? 'dot-warn' : 'dot-bad');
+}
+
+function updateSpeedDisplay() {
+    var el = document.getElementById('speed-value');
+    var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (conn && typeof conn.downlink === 'number' && conn.downlink > 0) {
+        el.textContent = conn.downlink.toFixed(1) + ' Mbps';
+    } else if (conn && conn.downlink === 0) {
+        el.textContent = '测速中';
+    } else {
+        el.textContent = 'N/A';
+    }
+}
+
+function startPingLoop() {
+    if (pingTimer) return;
+    sendPing();
+    pingTimer = setInterval(sendPing, 3000);
+}
+
+// 监听网速变化
+var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+if (conn) {
+    conn.addEventListener('change', updateSpeedDisplay);
+}
+updateSpeedDisplay();
+
+// 页面加载即启动 ping
+startPingLoop();
+
+// 阻止连点区域文字选中
+document.getElementById('buzz-stage').addEventListener('selectstart', function(e) {
+    e.preventDefault();
+});
+</script>
+</body>
+</html>

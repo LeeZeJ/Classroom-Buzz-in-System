@@ -1,0 +1,21 @@
+### 1. 数据库中用于查询数据的 SQL 关键字是？
+
+* A. SELECT
+* B. INSERT
+* C. UPDATE
+* D. DELETE
+
+> 提示：读取表中的记录。
+* **正确答案：** A
+
+---
+
+### 2. CSS 中控制文本颜色的属性是？
+
+* A. font-size
+* B. color
+* C. background
+* D. display
+
+> 提示：它直接表示颜色。
+* **正确答案：** B
